@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#050608" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Matrix 3D Documentary Studio Pro</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #050608; color: #f8fafc; min-height: 100vh; display: flex; justify-content: center; padding: 14px; }
+    .app { max-width: 540px; width: 100%; background: #0c0e14; border: 1px solid #1e2330; border-radius: 22px; padding: 20px; box-shadow: 0 24px 60px rgba(0,0,0,0.9); display: flex; flex-direction: column; gap: 14px; }
+    .header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .header h1 { font-size: 1.15rem; font-weight: 800; background: linear-gradient(90deg, #38bdf8, #818cf8, #f43f5e); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .nav-link { background: #1e293b; color: #38bdf8; border: 1px solid #334155; padding: 5px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; text-decoration: none; white-space: nowrap; }
+    label { font-size: 0.8rem; color: #94a3b8; font-weight: 600; margin-bottom: -8px; }
+    textarea, select { width: 100%; background: #07080c; border: 1px solid #222838; color: #f8fafc; padding: 12px; border-radius: 12px; font-size: 0.9rem; line-height: 1.45; outline: none; }
+    textarea:focus, select:focus { border-color: #6366f1; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .btn { width: 100%; padding: 15px; border: none; border-radius: 14px; background: linear-gradient(135deg, #2563eb, #7c3aed, #e11d48); color: #fff; font-size: 1rem; font-weight: 800; cursor: pointer; box-shadow: 0 10px 25px rgba(124, 58, 237, 0.35); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .status { background: #07080c; border: 1px solid #1e2330; padding: 10px; border-radius: 10px; font-size: 0.82rem; color: #38bdf8; text-align: center; }
+    .stage-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    canvas { width: 100%; max-width: 290px; aspect-ratio: 9/16; background: #000; border-radius: 16px; border: 2px solid #222838; }
+    .dl-btn { display: none; width: 100%; text-align: center; padding: 14px; background: #10b981; color: #022c22; font-weight: 800; font-size: 0.95rem; border-radius: 12px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <h1>3D Studio Pro (Angles + Music)</h1>
+      <a href="index.html" class="nav-link">← Classic Mode</a>
+    </div>
+    <label for="scriptBox">Har line ek scene + camera angle banegi (6 se 8 lines = 30-40 sec):</label>
+    <textarea id="scriptBox" rows="6">Tumhe lagta hai tum apni life khud jee rahe ho
+Lekin paida hone se pehle hi tumhari script likhi ja chuki thi
+Subah uthna, bheed mein chalna, aur wahi purana loop
+99% log bina jaane is invisible cage mein qaid hain
+System tumhe itna deta hai ki tum zinda raho, azaad nahi
+Lekin jis din tumne sawal puchna shuru kiya
+Us din tum is Matrix se bahar nikal jaoge</textarea>
+    <div class="row">
+      <div>
+        <label for="durationSelect">Total Reel Length:</label>
+        <select id="durationSelect">
+          <option value="30" selected>30 Seconds Reel</option>
+          <option value="40">40 Seconds Reel</option>
+          <option value="20">20 Seconds Short</option>
+        </select>
+      </div>
+      <div>
+        <label for="themeSelect">3D Visual Mood:</label>
+        <select id="themeSelect">
+          <option value="matrix" selected>Dark Matrix Blue & Crimson</option>
+          <option value="gold">Golden Cinematic Awakening</option>
+          <option value="cyber">Neon Purple & Cyan Depth</option>
+        </select>
+      </div>
+    </div>
+    <button class="btn" id="renderBtn">Generate 3D Reel + Dark Music</button>
+    <div class="status" id="status">Ready! 4 Camera Angles + Dark Matrix Music Active.</div>
+    <div class="stage-wrap">
+      <canvas id="studioCanvas" width="720" height="1280"></canvas>
+      <a id="downloadLink" class="dl-btn" download="Matrix_3D_Pro_Reel.webm">Save Video to Phone</a>
+    </div>
+  </div>
+  <script>
+    const canvas = document.getElementById("studioCanvas");
+    const ctx = canvas.getContext("2d");
+    const renderBtn = document.getElementById("renderBtn");
+    const statusEl = document.getElementById("status");
+    const downloadLink = document.getElementById("downloadLink");
+    const THEME_MATRIX = { bgTop: "#030712", bgBot: "#0f172a", glow: "#38bdf8", accent: "#f43f5e", grid: "rgba(56, 189, 248, 0.16)" };
+    const THEME_GOLD = { bgTop: "#090704", bgBot: "#1c150c", glow: "#f59e0b", accent: "#ef4444", grid: "rgba(245, 158, 11, 0.16)" };
+    const THEME_CYBER = { bgTop: "#070312", bgBot: "#170d2e", glow: "#a855f7", accent: "#22d3ee", grid: "rgba(168, 85, 247, 0.18)" };
+    function getTheme(key) {
+      if (key === "gold") return THEME_GOLD;
+      if (key === "cyber") return THEME_CYBER;
+      return THEME_MATRIX;
+    }
+    function drawRoundedBox(context, x, y, w, h, r) {
+      const radius = Math.min(r, w / 2, h / 2);
+      context.beginPath();
+      context.moveTo(x + radius, y);
+      context.arcTo(x + w, y, x + w, y + h, radius);
+      context.arcTo(x + w, y + h, x, y + h, radius);
+      context.arcTo(x, y + h, x, y, radius);
+      context.arcTo(x, y, x + w, y, radius);
+      context.closePath();
+    }
+    const particles = new Array();
+    for (let i = 0; i < 65; i++) {
+      particles.push({ idx: i, x: (i * 97) % 720, y: (i * 173) % 1280, z: 0.3 + (i % 5) * 0.25, size: 1.5 + (i % 4) });
+    }
+    const matrixCols = new Array();
+    for (let m = 0; m < 24; m++) {
+      matrixCols.push({ x: m * 31 + 10, speed: 180 + (m % 5) * 55, offset: (m * 211) % 1280 });
+    }
+    function drawWalkingFigure(context, x, y, scale, phase, isHero, accentColor, isSideView) {
+      context.save();
+      context.translate(x, y);
+      context.scale(scale, scale);
+      const swing = Math.sin(phase) * (isSideView ? 0.65 : 0.45);
+      const bounce = Math.abs(Math.cos(phase)) * 6;
+      context.shadowBlur = isHero ? 30 : 8;
+      context.shadowColor = isHero ? accentColor : "rgba(0,0,0,0.8)";
+      context.fillStyle = isHero ? "#090d16" : "#05070c";
+      context.strokeStyle = isHero ? accentColor : "rgba(148, 163, 184, 0.25)";
+      context.lineWidth = isHero ? 3 : 1.5;
+      context.beginPath();
+      context.arc(0, -145 - bounce, 18, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      const torsoW = isSideView ? 24 : 32;
+      drawRoundedBox(context, -torsoW / 2, -122 - bounce, torsoW, 68, 10);
+      context.fill();
+      context.stroke();
+      context.save();
+      context.translate(isSideView ? 0 : -7, -56 - bounce);
+      context.rotate(swing);
+      drawRoundedBox(context, -6, 0, 12, 62, 6);
+      context.fill();
+      context.restore();
+      context.save();
+      context.translate(isSideView ? 0 : 7, -56 - bounce);
+      context.rotate(-swing);
+      drawRoundedBox(context, -6, 0, 12, 62, 6);
+      context.fill();
+      context.restore();
+      context.save();
+      context.translate(0, -112 - bounce);
+      context.rotate(-swing * 0.9);
+      drawRoundedBox(context, -5, 0, 10, 50, 5);
+      context.fill();
+      context.restore();
+      context.restore();
+    }    function wrapSubtitle(context, text, maxWidth) {
+      const words = text.split(" ");
+      const lines = new Array();
+      let current = "";
+      for (const word of words) {
+        const test = current ? current + " " + word : word;
+        if (context.measureText(test).width > maxWidth && current) {
+          lines.push(current);
+          current = word;
+        } else {
+          current = test;
+        }
+      }
+      if (current) lines.push(current);
+      return lines;
+    }
+    function renderFrame(globalTime, sceneIndex, sceneProgress, sceneText, themeKey) {
+      const theme = getTheme(themeKey);
+      const w = canvas.width;
+      const h = canvas.height;
+      const angleMode = sceneIndex % 4;
+      let zoom = 1.0 + sceneProgress * 0.22;
+      let camX = Math.sin(globalTime * 0.7) * 18;
+      let camY = Math.cos(globalTime * 0.5) * 10;
+      if (angleMode === 1) {
+        zoom = 1.15 + sceneProgress * 0.15;
+        camX = -60 + sceneProgress * 120;
+      } else if (angleMode === 2) {
+        zoom = 1.45 + sceneProgress * 0.25;
+        camY = 85;
+      } else if (angleMode === 3) {
+        zoom = 1.25 - sceneProgress * 0.2;
+      }
+      ctx.save();
+      ctx.fillStyle = theme.bgTop;
+      ctx.fillRect(0, 0, w, h);
+      ctx.translate(w / 2 + camX, h / 2 + camY);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-w / 2, -h / 2);
+      const grad = ctx.createRadialGradient(w * 0.5, h * 0.42, 30, w * 0.5, h * 0.45, 620);
+      grad.addColorStop(0, theme.glow + "44");
+      grad.addColorStop(0.55, theme.bgBot);
+      grad.addColorStop(1, "#020305");
+      ctx.fillStyle = grad;
+      ctx.fillRect(-120, -120, w + 240, h + 240);
+      if (angleMode === 3) {
+        ctx.font = "700 18px monospace";
+        ctx.fillStyle = theme.glow + "33";
+        for (const col of matrixCols) {
+          const dropY = (col.offset + globalTime * col.speed) % (h + 200) - 100;
+          ctx.fillText("10110", col.x, dropY);
+          ctx.fillText("01001", col.x, dropY - 28);
+          ctx.fillText("11010", col.x, dropY - 56);
+        }
+      }
+      const horizonY = h * 0.56;
+      ctx.strokeStyle = theme.grid;
+      ctx.lineWidth = 1.5;
+      const vanishX = angleMode === 1 ? w * 0.25 : w * 0.5;
+      for (let i = -8; i <= 8; i++) {
+        ctx.beginPath();
+        ctx.moveTo(vanishX + i * 35, horizonY);
+        ctx.lineTo(w / 2 + i * 195, h + 80);
+        ctx.stroke();
+      }
+      const floorShift = (globalTime * 95) % 60;
+      for (let row = 0; row < 12; row++) {
+        const t = (row + floorShift / 60) / 12;
+        const y = horizonY + Math.pow(t, 1.8) * (h - horizonY + 80);
+        ctx.beginPath();
+        ctx.moveTo(-100, y);
+        ctx.lineTo(w + 100, y);
+        ctx.stroke();
+      }
+      for (const p of particles) {
+        const py = (p.y - globalTime * 35 * p.z + h * 4) % h;
+        const px = p.x + Math.sin(globalTime + p.idx) * 12 * p.z;
+        ctx.fillStyle = p.idx % 5 === 0 ? theme.accent : theme.glow;
+        ctx.globalAlpha = 0.25 + p.z * 0.35;
+        ctx.beginPath();
+        ctx.arc(px, py, p.size * p.z, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      const isSide = angleMode === 1;
+      const crowdCount = 7;
+      for (let c = 0; c < crowdCount; c++) {
+        const offset = (c - 3) * 95;
+        const depthScale = 0.68 + (c % 3) * 0.1;
+        const cx = w / 2 + offset + Math.sin(sceneIndex + c) * 15;
+        const cy = horizonY + 120 + (c % 2) * 35;
+        drawWalkingFigure(ctx, cx, cy, depthScale, globalTime * 4.5 + c, false, theme.glow, isSide);
+      }
+      const heroWalkX = isSide ? (w * 0.38 + sceneProgress * 160) : (w / 2 + Math.sin(sceneProgress * Math.PI) * 14);
+      const heroWalkY = horizonY + 250;
+      drawWalkingFigure(ctx, heroWalkX, heroWalkY, 1.38, globalTime * 5.2, true, theme.accent, isSide);
+      ctx.restore();
+      const vig = ctx.createRadialGradient(w / 2, h / 2, w * 0.28, w / 2, h / 2, h * 0.72);
+      vig.addColorStop(0, "rgba(0,0,0,0)");
+      vig.addColorStop(1, "rgba(0,0,0,0.78)");
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, w, h);
+      if (sceneProgress < 0.08) {
+        ctx.fillStyle = "rgba(0,0,0," + (1 - sceneProgress / 0.08) + ")";
+        ctx.fillRect(0, 0, w, h);
+      }
+      ctx.font = "800 38px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      const subLines = wrapSubtitle(ctx, sceneText.toUpperCase(), w - 90);
+      const startY = h - 220 - (subLines.length - 1) * 48;
+      for (let l = 0; l < subLines.length; l++) {
+        const lineText = subLines.at(l);
+        const lineY = startY + l * 50;
+        ctx.fillStyle = "rgba(0, 0, 0, 0.78)";
+        const textW = ctx.measureText(lineText).width;
+        drawRoundedBox(ctx, w / 2 - textW / 2 - 18, lineY - 36, textW + 36, 48, 10);
+        ctx.fill();
+        ctx.fillStyle = l === subLines.length - 1 ? "#facc15" : "#ffffff";
+        ctx.fillText(lineText, w / 2, lineY);
+      }
+    }
+    function startDarkMatrixMusic() {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      const audioCtx = new AudioCtx();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const dest = audioCtx.createMediaStreamDestination();
+      const masterGain = audioCtx.createGain();
+      masterGain.gain.setValueAtTime(0.28, audioCtx.currentTime);
+      masterGain.connect(dest);
+      masterGain.connect(audioCtx.destination);
+      const osc1 = audioCtx.createOscillator();
+      osc1.type = "sawtooth";
+      osc1.frequency.setValueAtTime(55, audioCtx.currentTime);
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(145, audioCtx.currentTime);
+      osc1.connect(filter);
+      filter.connect(masterGain);
+      osc1.start();
+      const osc2 = audioCtx.createOscillator();
+      osc2.type = "sine";
+      osc2.frequency.setValueAtTime(110, audioCtx.currentTime);
+      const padGain = audioCtx.createGain();
+      padGain.gain.setValueAtTime(0.16, audioCtx.currentTime);
+      osc2.connect(padGain);
+      padGain.connect(masterGain);
+      osc2.start();
+      const pulseTimer = setInterval(() => {
+        if (audioCtx.state === "closed") return;
+        const now = audioCtx.currentTime;
+        const beat = audioCtx.createOscillator();
+        const beatGain = audioCtx.createGain();
+        beat.type = "sine";
+        beat.frequency.setValueAtTime(75, now);
+        beat.frequency.exponentialRampToValueAtTime(34, now + 0.35);
+        beatGain.gain.setValueAtTime(0.4, now);
+        beatGain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+        beat.connect(beatGain);
+        beatGain.connect(masterGain);
+        beat.start(now);
+        beat.stop(now + 0.42);
+      }, 1200);
+      return {
+        stream: dest.stream,
+        stop: () => {
+          clearInterval(pulseTimer);
+          try { osc1.stop(); osc2.stop(); audioCtx.close(); } catch (e) {}
+        }
+      };
+    }
+    renderFrame(0.5, 0, 0.2, "TUMHE LAGTA HAI TUM APNI LIFE KHUD JEE RAHE HO", "matrix");
+    renderBtn.addEventListener("click", async () => {
+      const lines = document.getElementById("scriptBox").value.split("\n").map(s => s.trim()).filter(Boolean);
+      if (lines.length === 0) {
+        statusEl.textContent = "Kam se kam ek line likho!";
+        return;
+      }
+      if (typeof MediaRecorder === "undefined") {
+        statusEl.textContent = "Is browser mein video recording support nahi hai—Google Chrome use karo.";
+        return;
+      }
+      const totalSec = Number(document.getElementById("durationSelect").value);
+      const themeKey = document.getElementById("themeSelect").value;
+      const fps = 30;
+      const totalFrames = totalSec * fps;
+      const framesPerScene = Math.floor(totalFrames / lines.length);
+      renderBtn.disabled = true;
+      downloadLink.style.display = "none";
+      statusEl.textContent = "Multi-Angle 3D + Dark Matrix Music render ho raha hai...";
+      const musicEngine = startDarkMatrixMusic();
+      const canvasStream = canvas.captureStream(fps);
+      const combinedStream = new MediaStream();
+      for (const track of canvasStream.getVideoTracks()) {
+        combinedStream.addTrack(track);
+      }
+      if (musicEngine && musicEngine.stream) {
+        for (const aTrack of musicEngine.stream.getAudioTracks()) {
+          combinedStream.addTrack(aTrack);
+        }
+      }
+      const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus") ? "video/webm;codecs=vp9,opus" : "video/webm";
+      const recorder = new MediaRecorder(combinedStream, { mimeType: mime, videoBitsPerSecond: 6000000 });
+      const chunks = new Array();
+      recorder.ondataavailable = e => {
+        if (e.data.size > 0) chunks.push(e.data);
+      };
+      recorder.onstop = () => {
+        if (musicEngine) musicEngine.stop();
+        const blob = new Blob(chunks, { type: "video/webm" });
+        downloadLink.href = URL.createObjectURL(blob);
+        downloadLink.style.display = "block";
+        statusEl.textContent = "A1 Multi-Angle 3D Reel + Music Ready! Neeche button se save karo.";
+        renderBtn.disabled = false;
+      };
+      recorder.start();
+      for (let f = 0; f < totalFrames; f++) {
+        const sceneIdx = Math.min(lines.length - 1, Math.floor(f / framesPerScene));
+        const sceneFrame = f % framesPerScene;
+        const sceneProgress = sceneFrame / framesPerScene;
+        const globalTime = f / fps;
+        if (f % fps === 0) {
+          const pct = Math.round((f / totalFrames) * 100);
+          statusEl.textContent = "Rendering Angle " + ((sceneIdx % 4) + 1) + " + Music: " + pct + "% (" + Math.floor(globalTime) + "s / " + totalSec + "s)";
+        }
+        renderFrame(globalTime, sceneIdx, sceneProgress, lines.at(sceneIdx), themeKey);
+        await new Promise(r => setTimeout(r, 1000 / fps));
+      }
+      recorder.stop();
+    });
+  </script>
+</body>
+</html>
+

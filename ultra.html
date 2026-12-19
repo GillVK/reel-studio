@@ -1,0 +1,529 @@
+
+<!DOCTYPE html>
+<html lang="hi-IN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Ultra Reel Generator — Hindi/हिंग्लिश</title>
+<style>
+:root{--bg:#0a0a0f;--fg:#f0f0f5;--muted:#888;--accent:#ffd400;--card:#12121a;--border:#2a2a3a;--danger:#ff4444}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{min-height:100%;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,sans-serif}
+#app{display:flex;flex-direction:column;gap:10px;padding:10px;max-width:600px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+h1{font-size:1.1rem;font-weight:700;background:linear-gradient(90deg,#fff,#ffd400);-webkit-background-clip:text;background-clip:text;color:transparent}
+.header-actions{display:flex;gap:8px;flex-wrap:wrap}
+.panel{background:var(--card);border:1px solid var(--border);border-radius:12px;display:flex;flex-direction:column;overflow:hidden}
+.panel-header{padding:10px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;font-weight:600;font-size:.82rem;color:var(--muted);text-transform:uppercase}
+.panel-body{padding:12px;display:flex;flex-direction:column;gap:10px}
+textarea{width:100%;background:#0a0a0f;border:1px solid var(--border);border-radius:8px;color:var(--fg);font-size:.9rem;line-height:1.5;padding:10px;resize:none;outline:none;min-height:130px}
+label{font-size:.8rem;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+input[type=file]{padding:8px;background:#0a0a0f;border:1px dashed var(--border);border-radius:8px;color:var(--fg)}
+.btn{padding:10px 14px;border-radius:8px;border:none;font-weight:700;font-size:.85rem;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn-primary{background:linear-gradient(135deg,#ffd400,#ffaa00);color:#000}
+.btn-primary:disabled{opacity:.5;cursor:not-allowed}
+.btn-secondary{background:var(--border);color:var(--fg)}
+.btn-danger{background:var(--danger);color:#fff}
+.row{display:flex;gap:8px;align-items:center}
+.progress-wrap{flex:1;height:6px;background:#0a0a0f;border-radius:3px;overflow:hidden;border:1px solid var(--border)}
+.progress-bar{height:100%;background:linear-gradient(90deg,#ffd400,#ff6b00);width:0%}
+.log{font-family:monospace;font-size:.7rem;color:var(--muted);max-height:90px;overflow:auto;background:#0a0a0f;padding:8px;border-radius:6px;border:1px solid var(--border);white-space:pre-wrap}
+canvas{display:block;width:100%;max-width:300px;aspect-ratio:9/16;margin:0 auto;background:#000;border-radius:12px}
+#preview{width:100%;max-width:300px;aspect-ratio:9/16;margin:0 auto;border-radius:12px}
+footer{padding:8px;color:var(--muted);font-size:.7rem;text-align:center}
+.status-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.status-dot.ready{background:#0f0}
+.status-dot.recording{background:#f44}
+.subtitle-preview{background:rgba(0,0,0,.75);padding:8px;border-radius:8px;font-weight:700;text-align:center;min-height:2.8em}
+.subtitle-highlight{color:var(--accent)}
+.audio-info{font-size:.75rem;color:var(--accent);padding:8px;background:#0a0a0f;border-radius:8px;border:1px solid var(--border)}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+<h1>Ultra Reel Generator</h1>
+<div class="header-actions">
+<button class="btn btn-secondary" id="btnReset">🔄 Reset</button>
+<button class="btn btn-primary" id="btnGenerate" disabled>▶ Generate & Record</button>
+<button class="btn btn-danger" id="btnStop" disabled style="display:none">■ Stop</button>
+<button class="btn btn-secondary" id="btnDownload" disabled style="display:none">⬇ Download</button>
+</div>
+</header>
+<section class="panel">
+<div class="panel-header">Controls</div>
+<div class="panel-body">
+<label>Script (Hindi/Hinglish — one line per scene):
+<textarea id="scriptInput" spellcheck="false"></textarea>
+</label>
+<label>Voiceover Audio (.mp3 / .wav):
+<input type="file" id="voiceInput" accept="audio/*">
+</label>
+<div class="audio-info" id="audioInfo" style="display:none"></div>
+<div class="row">
+<div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+<span id="progressText" style="font-size:.75rem;color:var(--muted)">0%</span>
+</div>
+<div class="log" id="log"></div>
+</div>
+</section>
+<section class="panel">
+<div class="panel-header"><span>Live Preview (720×1280 @30fps)</span><span class="status-dot" id="statusDot"></span></div>
+<div class="panel-body">
+<canvas id="canvas" width="720" height="1280"></canvas>
+<video id="preview" style="display:none" playsinline controls></video>
+<div class="subtitle-preview" id="subtitlePreview">
+<div id="subLine1"></div>
+<div id="subLine2"></div>
+</div>
+</div>
+</section>
+<footer>Zero external deps • Web Audio API • Canvas 2D • MediaRecorder • 9:16 Reels</footer>
+</div>
+<script>
+const CFG = {
+  W: 720, H: 1280, FPS: 30,
+  SCENES: [
+    {id:'laserCage', name:'Laser Cage', color:'#00ffff'},
+    {id:'timeClock', name:'Time Clock', color:'#ff6b00'},
+    {id:'shatterWalls', name:'Shatter Walls', color:'#ff2266'},
+    {id:'mountainPeak', name:'Mountain Peak', color:'#44ff88'}
+  ],
+  CAMERA_ZOOM_START: 1.0,
+  CAMERA_ZOOM_END: 1.35,
+  SUBTITLE_FONT: '900 44px system-ui, sans-serif',
+  SUBTITLE_Y: 1100,
+  SUBTITLE_MAX_W: 640
+};
+const state = {
+  scriptLines: [], voiceBuffer: null, voiceDuration: 0, audioCtx: null,
+  masterGain: null, musicGain: null, voiceGain: null, whooshBuffers: [],
+  recording: false, recordedChunks: [], mediaRecorder: null,
+  canvas: null, ctx: null, stream: null, animationId: null,
+  startTime: 0, currentFrame: 0, totalFrames: 0, sceneData: [],
+  subtitles: [], voiceSource: null, musicSource: null
+};
+const $ = (s) => document.querySelector(s);
+const canvas = $('#canvas');
+const ctx = canvas.getContext('2d', {alpha:false});
+state.canvas = canvas; state.ctx = ctx;
+const scriptInput = $('#scriptInput');
+const voiceInput = $('#voiceInput');
+const btnGenerate = $('#btnGenerate');
+const btnStop = $('#btnStop');
+const btnDownload = $('#btnDownload');
+const btnReset = $('#btnReset');
+const progressBar = $('#progressBar');
+const progressText = $('#progressText');
+const logEl = $('#log');
+const statusDot = $('#statusDot');
+const audioInfo = $('#audioInfo');
+const subLine1 = $('#subLine1');
+const subLine2 = $('#subLine2');
+const previewVideo = $('#preview');
+const log = (msg, type='info') => {
+  const t = new Date().toLocaleTimeString();
+  logEl.textContent += `[${t}] ${msg}\n`;
+  logEl.scrollTop = logEl.scrollHeight;
+};
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeInOutCubic = (t) => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
+const rand = (a, b) => a + Math.random()*(b-a);
+function parseScript(text) {
+  return text.trim().split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+}
+async function initAudioContext() {
+  if (state.audioCtx) return;
+  state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  state.masterGain = state.audioCtx.createGain();
+  state.masterGain.gain.value = 0.85;
+  state.musicGain = state.audioCtx.createGain();
+  state.musicGain.gain.value = 0.25;
+  state.voiceGain = state.audioCtx.createGain();
+  state.voiceGain.gain.value = 1.2;
+  state.musicGain.connect(state.masterGain);
+  state.voiceGain.connect(state.masterGain);
+  state.masterGain.connect(state.audioCtx.destination);
+  state.whooshBuffers = await Promise.all(CFG.SCENES.map(() => generateWhoosh()));
+  log('Audio engine ready');
+}
+function generatePianoMelody(duration) {
+  const ac = state.audioCtx;
+  const sr = ac.sampleRate;
+  const len = Math.ceil(duration * sr);
+  const buffer = ac.createBuffer(2, len, sr);
+  const dataL = buffer.getChannelData(0);
+  const dataR = buffer.getChannelData(1);
+  const baseFreq = 220;
+  const scale = [1, 1.2, 1.5, 1.33, 1.59, 2, 2.4, 3];
+  const notes = scale.map(r => baseFreq * r);
+  const noteDur = duration / (CFG.SCENES.length * 2);
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    const progress = t / duration;
+    const noteIdx = Math.floor(progress * CFG.SCENES.length * 2) % notes.length;
+    const freq = notes[noteIdx];
+    const notePhase = (t % noteDur) / noteDur;
+    const env = Math.sin(notePhase * Math.PI) * (1 - progress * 0.25);
+    let sample = 0;
+    for (let h = 1; h <= 5; h += 2) {
+      sample += Math.sin(2 * Math.PI * freq * h * t) * (1 / h) * env * 0.16;
+    }
+    dataL[i] = sample;
+    dataR[i] = sample;
+  }
+  return buffer;
+}
+function generateWhoosh() {
+  const ac = state.audioCtx;
+  const dur = 0.5;
+  const sr = ac.sampleRate;
+  const len = Math.ceil(dur * sr);
+  const buf = ac.createBuffer(1, len, sr);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    const prog = t / dur;
+    const env = Math.sin(prog * Math.PI) * (1 - prog);
+    data[i] = (Math.random() * 2 - 1) * Math.sin(2 * Math.PI * (200 + prog * 2200) * t) * env * 0.18;
+  }
+  return buf;
+}
+function playWhoosh(index) {
+  if (!state.audioCtx || index >= state.whooshBuffers.length) return;
+  const src = state.audioCtx.createBufferSource();
+  src.buffer = state.whooshBuffers[index];
+  const gain = state.audioCtx.createGain();
+  gain.gain.value = 0.35;
+  src.connect(gain).connect(state.masterGain);
+  src.start();
+}
+voiceInput.addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    await initAudioContext();
+    const arrayBuf = await file.arrayBuffer();
+    state.voiceBuffer = await state.audioCtx.decodeAudioData(arrayBuf);
+    state.voiceDuration = state.voiceBuffer.duration;
+    audioInfo.textContent = `Voiceover Ready: ${file.name} (${state.voiceDuration.toFixed(1)}s)`;
+    audioInfo.style.display = 'block';
+    log(`Voice loaded: ${state.voiceDuration.toFixed(1)}s`);
+    updateGenerateBtn();
+  } catch (err) {
+    log(`Audio error: ${err.message}`, 'error');
+  }
+});
+function prepareSceneData() {
+  const lines = state.scriptLines;
+  const scenes = CFG.SCENES;
+  const totalDur = state.voiceDuration || 30;
+  const sceneDur = totalDur / scenes.length;
+  state.sceneData = scenes.map((sc, i) => ({
+    ...sc, index: i, startTime: i * sceneDur, endTime: (i + 1) * sceneDur, duration: sceneDur, progress: 0,
+    particles: initParticles(sc.id),
+    shatterPieces: sc.id === 'shatterWalls' ? initShatter() : null,
+    clockHands: sc.id === 'timeClock' ? initClockHands() : null,
+    mountainLayers: sc.id === 'mountainPeak' ? initMountainLayers() : null
+  }));
+  state.subtitles = state.sceneData.map((sc, i) => {
+    const text = lines[i] || lines[i % lines.length] || `Scene ${i + 1}`;
+    return { sceneIdx: i, text: splitTextForSubtitle(text), start: sc.startTime, end: sc.endTime };
+  });
+}
+function splitTextForSubtitle(text) {
+  const maxChars = 30;
+  if (text.length <= maxChars) return [text, ''];
+  let splitAt = text.lastIndexOf(' ', maxChars);
+  if (splitAt === -1) splitAt = maxChars;
+  return [text.slice(0, splitAt).trim(), text.slice(splitAt).trim()];
+}
+function initParticles(sceneId) {
+  return Array.from({ length: 70 }, () => ({
+    x: rand(0, CFG.W), y: rand(0, CFG.H), z: rand(0.2, 1.4),
+    size: rand(1.5, 3.5), hue: sceneId === 'laserCage' ? 190 : sceneId === 'timeClock' ? 38 : sceneId === 'shatterWalls' ? 345 : 140,
+    alpha: rand(0.3, 0.8), type: sceneId === 'laserCage' ? 'line' : 'dot'
+  }));
+}
+function initShatter() {
+  const cx = CFG.W / 2, cy = CFG.H / 2;
+  return Array.from({ length: 28 }, (_, i) => {
+    const angle = (i / 28) * Math.PI * 2;
+    const dist = rand(40, 260);
+    return { x: cx + Math.cos(angle) * dist, y: cy + Math.sin(angle) * dist, vx: Math.cos(angle) * rand(2, 7), vy: Math.sin(angle) * rand(2, 7) - 2, rot: rand(0, 6.28), vr: rand(-0.08, 0.08), w: rand(24, 70), h: rand(24, 70), hue: rand(330, 360), life: 1 };
+  });
+}
+function initClockHands() {
+  return [{ len: 170, w: 6, color: '#ffd400', speed: 0.5 }, { len: 130, w: 8, color: '#ff6b00', speed: 0.08 }];
+}
+function initMountainLayers() {
+  return [
+    { y: 900, color: '#0a0a1a', speed: 0.08, detail: 3 },
+    { y: 960, color: '#14142c', speed: 0.16, detail: 5 },
+    { y: 1020, color: '#1e1e3e', speed: 0.28, detail: 8 }
+  ];
+}
+function renderFrame(timestamp) {
+  if (!state.recording) return;
+  const elapsed = (timestamp - state.startTime) / 1000;
+  const frame = Math.floor(elapsed * CFG.FPS);
+  if (frame >= state.totalFrames) { stopRecording(); return; }
+  state.currentFrame = frame;
+  const prog = frame / state.totalFrames;
+  progressBar.style.width = `${prog * 100}%`;
+  progressText.textContent = `${Math.round(prog * 100)}%`;
+  state.sceneData.forEach(sc => { sc.progress = clamp((elapsed - sc.startTime) / sc.duration, 0, 1); });
+  const zoom = lerp(CFG.CAMERA_ZOOM_START, CFG.CAMERA_ZOOM_END, easeInOutCubic(prog));
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, CFG.W, CFG.H);
+  ctx.translate(CFG.W / 2, CFG.H / 2);
+  ctx.scale(zoom, zoom);
+  ctx.translate(-CFG.W / 2, -CFG.H / 2);
+  const activeIdx = Math.min(Math.floor(prog * CFG.SCENES.length), CFG.SCENES.length - 1);
+  renderScene(state.sceneData[activeIdx], elapsed, 1);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  renderSubtitles(elapsed);
+}
+function renderScene(sc, globalTime, alpha) {
+  ctx.globalAlpha = alpha;
+  if (sc.id === 'laserCage') renderLaserCage(sc, globalTime);
+  else if (sc.id === 'timeClock') renderTimeClock(sc, globalTime);
+  else if (sc.id === 'shatterWalls') renderShatterWalls(sc, globalTime);
+  else renderMountainPeak(sc, globalTime);
+  sc.particles.forEach(p => {
+    const px = p.x + Math.sin(globalTime * 0.6 + p.z * 8) * 18;
+    const py = (p.y - globalTime * 30 * p.z + CFG.H * 4) % CFG.H;
+    ctx.globalAlpha = p.alpha;
+    ctx.fillStyle = `hsl(${p.hue}, 85%, 60%)`;
+    ctx.beginPath();
+    ctx.arc(px, py, p.size * p.z, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+}
+function renderLaserCage(sc, t) {
+  const cx = CFG.W / 2, cy = CFG.H / 2, prog = sc.progress;
+  ctx.strokeStyle = `hsla(190, 100%, 50%, ${0.35 + 0.4 * prog})`;
+  ctx.lineWidth = 2;
+  for (let c = 1; c < 8; c++) {
+    const x = (CFG.W / 8) * c + Math.sin(t * 2 + c) * 8;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, CFG.H); ctx.stroke();
+  }
+  for (let r = 1; r < 12; r++) {
+    const y = (CFG.H / 12) * r + Math.cos(t * 2 + r) * 8;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(CFG.W, y); ctx.stroke();
+  }
+  drawSilhouette(cx, cy + 120, 140, 1);
+}
+function renderTimeClock(sc, t) {
+  const cx = CFG.W / 2, cy = CFG.H / 2 - 80, r = 210;
+  ctx.strokeStyle = '#ffd400'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+  sc.clockHands.forEach(hand => {
+    const ang = t * hand.speed * Math.PI * 2 - Math.PI / 2;
+    ctx.strokeStyle = hand.color; ctx.lineWidth = hand.w;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(ang) * hand.len, cy + Math.sin(ang) * hand.len); ctx.stroke();
+  });
+  drawSilhouette(cx, cy + 260, 130, 1);
+}
+function renderShatterWalls(sc, t) {
+  const prog = sc.progress;
+  sc.shatterPieces.forEach(p => {
+    const dist = prog * 180;
+    ctx.save();
+    ctx.translate(p.x + p.vx * dist * 0.2, p.y + p.vy * dist * 0.2);
+    ctx.rotate(p.rot + prog * 3);
+    ctx.fillStyle = `hsla(${p.hue}, 80%, 45%, ${1 - prog * 0.7})`;
+    ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+    ctx.restore();
+  });
+  drawSilhouette(CFG.W / 2, CFG.H / 2 + 120, 150, 1);
+}
+function renderMountainPeak(sc, t) {
+  const prog = sc.progress;
+  sc.mountainLayers.forEach((layer, li) => {
+    ctx.fillStyle = layer.color;
+    ctx.beginPath(); ctx.moveTo(0, CFG.H);
+    for (let x = 0; x <= CFG.W; x += 20) {
+      const peak = Math.sin(x * 0.005 + li) * 65;
+      ctx.lineTo(x, layer.y + peak - prog * 80);
+    }
+    ctx.lineTo(CFG.W, CFG.H); ctx.closePath(); ctx.fill();
+  });
+  drawSilhouette(CFG.W / 2, sc.mountainLayers[2].y - 90 - prog * 80, 120, 1);
+}
+function drawSilhouette(cx, cy, scale, alpha) {
+  ctx.save();
+  ctx.fillStyle = '#05070d'; ctx.strokeStyle = '#ffd400'; ctx.lineWidth = 3; ctx.globalAlpha = alpha;
+  ctx.beginPath(); ctx.arc(cx, cy - scale * 0.75, scale * 0.16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(cx - scale * 0.15, cy - scale * 0.55, scale * 0.3, scale * 0.6, 10); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+function renderSubtitles(elapsed) {
+  let current = null;
+  for (const sub of state.subtitles) {
+    if (elapsed >= sub.start && elapsed < sub.end) { current = sub; break; }
+  }
+  if (!current) { subLine1.textContent = ''; subLine2.textContent = ''; return; }
+  const sceneProg = (elapsed - current.start) / (current.end - current.start);
+  const fullText = current.text.join(' ');
+  const words = fullText.split(/(\s+)/).filter(w => w.length > 0);
+  const highlightIdx = Math.min(Math.floor(words.length * sceneProg), words.length - 1);
+  let html1 = '', html2 = '';
+  const line1Len = current.text[0].length;
+  let charCount = 0;
+  words.forEach((w, idx) => {
+    const span = idx <= highlightIdx ? `<span class="subtitle-highlight">${w}</span>` : w;
+    if (charCount < line1Len) html1 += span;
+    else html2 += span;
+    charCount += w.length;
+  });
+  subLine1.innerHTML = html1;
+  subLine2.innerHTML = html2;
+  ctx.save();
+  ctx.font = CFG.SUBTITLE_FONT;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const lines = [current.text[0], current.text[1]].filter(Boolean);
+  lines.forEach((lineText, li) => {
+    const y = CFG.SUBTITLE_Y + li * 62;
+    const metrics = ctx.measureText(lineText);
+    const boxW = Math.min(CFG.SUBTITLE_MAX_W, metrics.width + 48);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+    ctx.fillRect(CFG.W / 2 - boxW / 2, y - 30, boxW, 56);
+    const lineWords = lineText.split(' ');
+    let xCursor = CFG.W / 2 - metrics.width / 2;
+    lineWords.forEach((lw, wi) => {
+      const globalWordPos = li === 0 ? wi : current.text[0].split(' ').length + wi;
+      ctx.fillStyle = globalWordPos <= (highlightIdx / 2) ? '#ffd400' : '#ffffff';
+      const wWidth = ctx.measureText(lw + ' ').width;
+      ctx.fillText(lw, xCursor + ctx.measureText(lw).width / 2, y);
+      xCursor += wWidth;
+    });
+  });
+  ctx.restore();
+}
+let wakeLockObj = null;
+async function requestWakeLock() {
+  try {
+    if ('wakeLock' in navigator) wakeLockObj = await navigator.wakeLock.request('screen');
+  } catch (e) {}
+}
+function updateGenerateBtn() {
+  btnGenerate.disabled = parseScript(scriptInput.value).length === 0;
+}
+scriptInput.addEventListener('input', () => {
+  state.scriptLines = parseScript(scriptInput.value);
+  updateGenerateBtn();
+});
+async function startRecording() {
+  state.scriptLines = parseScript(scriptInput.value);
+  if (state.scriptLines.length === 0) return;
+  await initAudioContext();
+  if (state.audioCtx.state === 'suspended') await state.audioCtx.resume();
+  prepareSceneData();
+  await requestWakeLock();
+  const totalDur = state.voiceDuration || 30;
+  state.totalFrames = Math.ceil(totalDur * CFG.FPS);
+  state.currentFrame = 0;
+  state.recordedChunks = [];
+  state.recording = true;
+  btnGenerate.disabled = true;
+  btnStop.style.display = 'inline-flex';
+  btnStop.disabled = false;
+  btnDownload.style.display = 'none';
+  previewVideo.style.display = 'none';
+  canvas.style.display = 'block';
+  statusDot.className = 'status-dot recording';
+  const dest = state.audioCtx.createMediaStreamDestination();
+  state.masterGain.connect(dest);
+  if (state.voiceBuffer) {
+    state.musicGain.gain.setValueAtTime(0.10, state.audioCtx.currentTime);
+    state.voiceSource = state.audioCtx.createBufferSource();
+    state.voiceSource.buffer = state.voiceBuffer;
+    state.voiceSource.connect(state.voiceGain);
+    state.voiceSource.start(0);
+  } else {
+    state.musicGain.gain.setValueAtTime(0.32, state.audioCtx.currentTime);
+  }
+  const pianoBuf = generatePianoMelody(totalDur);
+  state.musicSource = state.audioCtx.createBufferSource();
+  state.musicSource.buffer = pianoBuf;
+  state.musicSource.connect(state.musicGain);
+  state.musicSource.start(0);
+  state.stream = canvas.captureStream(CFG.FPS);
+  const combined = new MediaStream([...state.stream.getVideoTracks(), ...dest.stream.getAudioTracks()]);
+  const mime = MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4' : MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') ? 'video/webm;codecs=vp9,opus' : 'video/webm';
+  state.mediaRecorder = new MediaRecorder(combined, { mimeType: mime, videoBitsPerSecond: 6000000 });
+  state.mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) state.recordedChunks.push(e.data); };
+  state.mediaRecorder.onstop = () => {
+    const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+    const blob = new Blob(state.recordedChunks, { type: mime });
+    const url = URL.createObjectURL(blob);
+    previewVideo.src = url;
+    previewVideo.style.display = 'block';
+    previewVideo.muted = false;
+    previewVideo.loop = true;
+    previewVideo.play();
+    btnDownload.style.display = 'inline-flex';
+    btnDownload.disabled = false;
+    btnDownload.onclick = () => { const a = document.createElement('a'); a.href = url; a.download = `Ultra_3D_Reel.${ext}`; a.click(); };
+    statusDot.className = 'status-dot ready';
+    log(`Reel ready (${ext.toUpperCase()})! Click Download.`);
+  };
+  state.mediaRecorder.start(200);
+  state.startTime = performance.now();
+  playWhoosh(0);
+  log(`Recording started (${totalDur.toFixed(1)}s)...`);
+  let lastScene = 0;
+  function loop(now) {
+    if (!state.recording) return;
+    const elapsed = (now - state.startTime) / 1000;
+    const currentScene = Math.min(Math.floor((elapsed / totalDur) * CFG.SCENES.length), CFG.SCENES.length - 1);
+    if (currentScene !== lastScene) { lastScene = currentScene; playWhoosh(currentScene); }
+    renderFrame(now);
+    state.animationId = requestAnimationFrame(loop);
+  }
+  state.animationId = requestAnimationFrame(loop);
+}
+function stopRecording() {
+  if (!state.recording) return;
+  state.recording = false;
+  cancelAnimationFrame(state.animationId);
+  try { if (state.voiceSource) state.voiceSource.stop(); } catch (e) {}
+  try { if (state.musicSource) state.musicSource.stop(); } catch (e) {}
+  if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') state.mediaRecorder.stop();
+  if (wakeLockObj) { wakeLockObj.release().catch(() => {}); wakeLockObj = null; }
+  btnGenerate.disabled = false;
+  btnStop.style.display = 'none';
+  btnStop.disabled = true;
+}
+btnGenerate.addEventListener('click', startRecording);
+btnStop.addEventListener('click', stopRecording);
+btnReset.addEventListener('click', () => {
+  stopRecording();
+  scriptInput.value = '';
+  voiceInput.value = '';
+  state.voiceBuffer = null;
+  state.voiceDuration = 0;
+  audioInfo.style.display = 'none';
+  previewVideo.style.display = 'none';
+  btnDownload.style.display = 'none';
+  progressBar.style.width = '0%';
+  progressText.textContent = '0%';
+  subLine1.textContent = '';
+  subLine2.textContent = '';
+  statusDot.className = 'status-dot ready';
+  updateGenerateBtn();
+  log('Studio reset.');
+});
+statusDot.className = 'status-dot ready';
+scriptInput.value = 'अंधेरे में एक आवाज़ गूंजती है\nसमय का चक्र किसी के लिए नहीं रुकता\nपुरानी दीवारें अब टूटने लगी हैं\nपहाड़ की चोटी पर नई सुबह इंतज़ार कर रही है';
+state.scriptLines = parseScript(scriptInput.value);
+updateGenerateBtn();
+log('Ultra Reel Generator ready.');
+</script>
+</body>
+</html>

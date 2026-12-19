@@ -1,10 +1,9 @@
-
 <!DOCTYPE html>
 <html lang="hi-IN">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>Ultra Reel Generator — Hindi/हिंग्लिश</title>
+<title>Ultra Reel Generator — Hindi/Hing्लिश</title>
 <style>
 :root{--bg:#0a0a0f;--fg:#f0f0f5;--muted:#888;--accent:#ffd400;--card:#12121a;--border:#2a2a3a;--danger:#ff4444}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -16,7 +15,7 @@ h1{font-size:1.1rem;font-weight:700;background:linear-gradient(90deg,#fff,#ffd40
 .panel{background:var(--card);border:1px solid var(--border);border-radius:12px;display:flex;flex-direction:column;overflow:hidden}
 .panel-header{padding:10px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;font-weight:600;font-size:.82rem;color:var(--muted);text-transform:uppercase}
 .panel-body{padding:12px;display:flex;flex-direction:column;gap:10px}
-textarea{width:100%;background:#0a0a0f;border:1px solid var(--border);border-radius:8px;color:var(--fg);font-size:.9rem;line-height:1.5;padding:10px;resize:none;outline:none;min-height:130px}
+textarea{width:100%;background:#0a0a0f;border:1px solid var(--border);border-radius:8px;color:var(--fg);font-size:.9rem;line-height:1.5;padding:10px;resize:none;outline:none;min-height:120px}
 label{font-size:.8rem;color:var(--muted);display:flex;flex-direction:column;gap:4px}
 input[type=file]{padding:8px;background:#0a0a0f;border:1px dashed var(--border);border-radius:8px;color:var(--fg)}
 .btn{padding:10px 14px;border-radius:8px;border:none;font-weight:700;font-size:.85rem;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
@@ -25,10 +24,10 @@ input[type=file]{padding:8px;background:#0a0a0f;border:1px dashed var(--border);
 .btn-secondary{background:var(--border);color:var(--fg)}
 .btn-danger{background:var(--danger);color:#fff}
 .row{display:flex;gap:8px;align-items:center}
-.progress-wrap{flex:1;height:6px;background:#0a0a0f;border-radius:3px;overflow:hidden;border:1px solid var(--border)}
+.progress-wrap{flex:1;height:8px;background:#0a0a0f;border-radius:4px;overflow:hidden;border:1px solid var(--border)}
 .progress-bar{height:100%;background:linear-gradient(90deg,#ffd400,#ff6b00);width:0%}
-.log{font-family:monospace;font-size:.7rem;color:var(--muted);max-height:90px;overflow:auto;background:#0a0a0f;padding:8px;border-radius:6px;border:1px solid var(--border);white-space:pre-wrap}
-canvas{display:block;width:100%;max-width:300px;aspect-ratio:9/16;margin:0 auto;background:#000;border-radius:12px}
+.log{font-family:monospace;font-size:.72rem;color:var(--muted);max-height:90px;overflow:auto;background:#0a0a0f;padding:8px;border-radius:6px;border:1px solid var(--border);white-space:pre-wrap}
+canvas{display:block;width:100%;max-width:300px;aspect-ratio:9/16;margin:0 auto;background:#000;border-radius:12px;border:1px solid #2a2a3a}
 #preview{width:100%;max-width:300px;aspect-ratio:9/16;margin:0 auto;border-radius:12px}
 footer{padding:8px;color:var(--muted);font-size:.7rem;text-align:center}
 .status-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
@@ -45,9 +44,9 @@ footer{padding:8px;color:var(--muted);font-size:.7rem;text-align:center}
 <h1>Ultra Reel Generator</h1>
 <div class="header-actions">
 <button class="btn btn-secondary" id="btnReset">🔄 Reset</button>
-<button class="btn btn-primary" id="btnGenerate" disabled>▶ Generate & Record</button>
-<button class="btn btn-danger" id="btnStop" disabled style="display:none">■ Stop</button>
-<button class="btn btn-secondary" id="btnDownload" disabled style="display:none">⬇ Download</button>
+<button class="btn btn-primary" id="btnGenerate">▶ Generate & Record</button>
+<button class="btn btn-danger" id="btnStop" style="display:none">■ Stop</button>
+<button class="btn btn-secondary" id="btnDownload" style="display:none">⬇ Download</button>
 </div>
 </header>
 <section class="panel">
@@ -90,8 +89,8 @@ const CFG = {
     {id:'mountainPeak', name:'Mountain Peak', color:'#44ff88'}
   ],
   CAMERA_ZOOM_START: 1.0,
-  CAMERA_ZOOM_END: 1.35,
-  SUBTITLE_FONT: '900 44px system-ui, sans-serif',
+  CAMERA_ZOOM_END: 1.32,
+  SUBTITLE_FONT: '900 42px system-ui, sans-serif',
   SUBTITLE_Y: 1100,
   SUBTITLE_MAX_W: 640
 };
@@ -99,13 +98,13 @@ const state = {
   scriptLines: [], voiceBuffer: null, voiceDuration: 0, audioCtx: null,
   masterGain: null, musicGain: null, voiceGain: null, whooshBuffers: [],
   recording: false, recordedChunks: [], mediaRecorder: null,
-  canvas: null, ctx: null, stream: null, animationId: null,
-  startTime: 0, currentFrame: 0, totalFrames: 0, sceneData: [],
+  canvas: null, ctx: null, stream: null, renderTimer: null,
+  startTime: 0, totalFrames: 0, sceneData: [],
   subtitles: [], voiceSource: null, musicSource: null
 };
 const $ = (s) => document.querySelector(s);
 const canvas = $('#canvas');
-const ctx = canvas.getContext('2d', {alpha:false});
+const ctx = canvas.getContext('2d');
 state.canvas = canvas; state.ctx = ctx;
 const scriptInput = $('#scriptInput');
 const voiceInput = $('#voiceInput');
@@ -121,31 +120,42 @@ const audioInfo = $('#audioInfo');
 const subLine1 = $('#subLine1');
 const subLine2 = $('#subLine2');
 const previewVideo = $('#preview');
-const log = (msg, type='info') => {
+function log(msg) {
   const t = new Date().toLocaleTimeString();
   logEl.textContent += `[${t}] ${msg}\n`;
   logEl.scrollTop = logEl.scrollHeight;
-};
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const lerp = (a, b, t) => a + (b - a) * t;
-const easeInOutCubic = (t) => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
-const rand = (a, b) => a + Math.random()*(b-a);
+}
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function easeInOutCubic(t) { return t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2; }
+function rand(a, b) { return a + Math.random()*(b-a); }
+function drawRoundedBox(context, x, y, w, h, r) {
+  const radius = Math.min(r, w / 2, h / 2);
+  context.beginPath();
+  context.moveTo(x + radius, y);
+  context.arcTo(x + w, y, x + w, y + h, radius);
+  context.arcTo(x + w, y + h, x, y + h, radius);
+  context.arcTo(x, y + h, x, y, radius);
+  context.arcTo(x, y, x + w, y, radius);
+  context.closePath();
+}
 function parseScript(text) {
   return text.trim().split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
 }
 async function initAudioContext() {
   if (state.audioCtx) return;
-  state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  state.audioCtx = new AudioCtx();
   state.masterGain = state.audioCtx.createGain();
   state.masterGain.gain.value = 0.85;
   state.musicGain = state.audioCtx.createGain();
-  state.musicGain.gain.value = 0.25;
+  state.musicGain.gain.value = 0.28;
   state.voiceGain = state.audioCtx.createGain();
   state.voiceGain.gain.value = 1.2;
   state.musicGain.connect(state.masterGain);
   state.voiceGain.connect(state.masterGain);
   state.masterGain.connect(state.audioCtx.destination);
-  state.whooshBuffers = await Promise.all(CFG.SCENES.map(() => generateWhoosh()));
+  state.whooshBuffers = CFG.SCENES.map(() => generateWhoosh());
   log('Audio engine ready');
 }
 function generatePianoMelody(duration) {
@@ -168,7 +178,7 @@ function generatePianoMelody(duration) {
     const env = Math.sin(notePhase * Math.PI) * (1 - progress * 0.25);
     let sample = 0;
     for (let h = 1; h <= 5; h += 2) {
-      sample += Math.sin(2 * Math.PI * freq * h * t) * (1 / h) * env * 0.16;
+      sample += Math.sin(2 * Math.PI * freq * h * t) * (1 / h) * env * 0.18;
     }
     dataL[i] = sample;
     dataR[i] = sample;
@@ -186,7 +196,7 @@ function generateWhoosh() {
     const t = i / sr;
     const prog = t / dur;
     const env = Math.sin(prog * Math.PI) * (1 - prog);
-    data[i] = (Math.random() * 2 - 1) * Math.sin(2 * Math.PI * (200 + prog * 2200) * t) * env * 0.18;
+    data[i] = (Math.random() * 2 - 1) * Math.sin(2 * Math.PI * (200 + prog * 2200) * t) * env * 0.2;
   }
   return buf;
 }
@@ -210,9 +220,8 @@ voiceInput.addEventListener('change', async (e) => {
     audioInfo.textContent = `Voiceover Ready: ${file.name} (${state.voiceDuration.toFixed(1)}s)`;
     audioInfo.style.display = 'block';
     log(`Voice loaded: ${state.voiceDuration.toFixed(1)}s`);
-    updateGenerateBtn();
   } catch (err) {
-    log(`Audio error: ${err.message}`, 'error');
+    log(`Audio error: ${err.message}`);
   }
 });
 function prepareSceneData() {
@@ -243,7 +252,7 @@ function initParticles(sceneId) {
   return Array.from({ length: 70 }, () => ({
     x: rand(0, CFG.W), y: rand(0, CFG.H), z: rand(0.2, 1.4),
     size: rand(1.5, 3.5), hue: sceneId === 'laserCage' ? 190 : sceneId === 'timeClock' ? 38 : sceneId === 'shatterWalls' ? 345 : 140,
-    alpha: rand(0.3, 0.8), type: sceneId === 'laserCage' ? 'line' : 'dot'
+    alpha: rand(0.3, 0.8)
   }));
 }
 function initShatter() {
@@ -251,7 +260,7 @@ function initShatter() {
   return Array.from({ length: 28 }, (_, i) => {
     const angle = (i / 28) * Math.PI * 2;
     const dist = rand(40, 260);
-    return { x: cx + Math.cos(angle) * dist, y: cy + Math.sin(angle) * dist, vx: Math.cos(angle) * rand(2, 7), vy: Math.sin(angle) * rand(2, 7) - 2, rot: rand(0, 6.28), vr: rand(-0.08, 0.08), w: rand(24, 70), h: rand(24, 70), hue: rand(330, 360), life: 1 };
+    return { x: cx + Math.cos(angle) * dist, y: cy + Math.sin(angle) * dist, vx: Math.cos(angle) * rand(2, 7), vy: Math.sin(angle) * rand(2, 7) - 2, rot: rand(0, 6.28), w: rand(24, 70), h: rand(24, 70), hue: rand(330, 360) };
   });
 }
 function initClockHands() {
@@ -259,49 +268,24 @@ function initClockHands() {
 }
 function initMountainLayers() {
   return [
-    { y: 900, color: '#0a0a1a', speed: 0.08, detail: 3 },
-    { y: 960, color: '#14142c', speed: 0.16, detail: 5 },
-    { y: 1020, color: '#1e1e3e', speed: 0.28, detail: 8 }
+    { y: 900, color: '#0a0a1a', detail: 3 },
+    { y: 960, color: '#14142c', detail: 5 },
+    { y: 1020, color: '#1e1e3e', detail: 8 }
   ];
-}
-function renderFrame(timestamp) {
-  if (!state.recording) return;
-  const elapsed = (timestamp - state.startTime) / 1000;
-  const frame = Math.floor(elapsed * CFG.FPS);
-  if (frame >= state.totalFrames) { stopRecording(); return; }
-  state.currentFrame = frame;
-  const prog = frame / state.totalFrames;
-  progressBar.style.width = `${prog * 100}%`;
-  progressText.textContent = `${Math.round(prog * 100)}%`;
-  state.sceneData.forEach(sc => { sc.progress = clamp((elapsed - sc.startTime) / sc.duration, 0, 1); });
-  const zoom = lerp(CFG.CAMERA_ZOOM_START, CFG.CAMERA_ZOOM_END, easeInOutCubic(prog));
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, CFG.W, CFG.H);
-  ctx.translate(CFG.W / 2, CFG.H / 2);
-  ctx.scale(zoom, zoom);
-  ctx.translate(-CFG.W / 2, -CFG.H / 2);
-  const activeIdx = Math.min(Math.floor(prog * CFG.SCENES.length), CFG.SCENES.length - 1);
-  renderScene(state.sceneData[activeIdx], elapsed, 1);
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  renderSubtitles(elapsed);
-}
-function renderScene(sc, globalTime, alpha) {
+}function drawSilhouette(cx, cy, scale, alpha) {
+  ctx.save();
+  ctx.fillStyle = '#05070d';
+  ctx.strokeStyle = '#ffd400';
+  ctx.lineWidth = 3;
   ctx.globalAlpha = alpha;
-  if (sc.id === 'laserCage') renderLaserCage(sc, globalTime);
-  else if (sc.id === 'timeClock') renderTimeClock(sc, globalTime);
-  else if (sc.id === 'shatterWalls') renderShatterWalls(sc, globalTime);
-  else renderMountainPeak(sc, globalTime);
-  sc.particles.forEach(p => {
-    const px = p.x + Math.sin(globalTime * 0.6 + p.z * 8) * 18;
-    const py = (p.y - globalTime * 30 * p.z + CFG.H * 4) % CFG.H;
-    ctx.globalAlpha = p.alpha;
-    ctx.fillStyle = `hsl(${p.hue}, 85%, 60%)`;
-    ctx.beginPath();
-    ctx.arc(px, py, p.size * p.z, 0, Math.PI * 2);
-    ctx.fill();
-  });
-  ctx.globalAlpha = 1;
+  ctx.beginPath();
+  ctx.arc(cx, cy - scale * 0.75, scale * 0.16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  drawRoundedBox(ctx, cx - scale * 0.15, cy - scale * 0.55, scale * 0.3, scale * 0.6, 10);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
 }
 function renderLaserCage(sc, t) {
   const cx = CFG.W / 2, cy = CFG.H / 2, prog = sc.progress;
@@ -354,12 +338,21 @@ function renderMountainPeak(sc, t) {
   });
   drawSilhouette(CFG.W / 2, sc.mountainLayers[2].y - 90 - prog * 80, 120, 1);
 }
-function drawSilhouette(cx, cy, scale, alpha) {
-  ctx.save();
-  ctx.fillStyle = '#05070d'; ctx.strokeStyle = '#ffd400'; ctx.lineWidth = 3; ctx.globalAlpha = alpha;
-  ctx.beginPath(); ctx.arc(cx, cy - scale * 0.75, scale * 0.16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.roundRect(cx - scale * 0.15, cy - scale * 0.55, scale * 0.3, scale * 0.6, 10); ctx.fill(); ctx.stroke();
-  ctx.restore();
+function renderScene(sc, globalTime) {
+  if (sc.id === 'laserCage') renderLaserCage(sc, globalTime);
+  else if (sc.id === 'timeClock') renderTimeClock(sc, globalTime);
+  else if (sc.id === 'shatterWalls') renderShatterWalls(sc, globalTime);
+  else renderMountainPeak(sc, globalTime);
+  sc.particles.forEach(p => {
+    const px = p.x + Math.sin(globalTime * 0.6 + p.z * 8) * 18;
+    const py = (p.y - globalTime * 30 * p.z + CFG.H * 4) % CFG.H;
+    ctx.globalAlpha = p.alpha;
+    ctx.fillStyle = `hsl(${p.hue}, 85%, 60%)`;
+    ctx.beginPath();
+    ctx.arc(px, py, p.size * p.z, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
 }
 function renderSubtitles(elapsed) {
   let current = null;
@@ -405,34 +398,34 @@ function renderSubtitles(elapsed) {
   });
   ctx.restore();
 }
-let wakeLockObj = null;
-async function requestWakeLock() {
-  try {
-    if ('wakeLock' in navigator) wakeLockObj = await navigator.wakeLock.request('screen');
-  } catch (e) {}
+function drawFrameAt(elapsed, totalDur) {
+  const prog = clamp(elapsed / totalDur, 0, 1);
+  progressBar.style.width = `${prog * 100}%`;
+  progressText.textContent = `${Math.round(prog * 100)}%`;
+  state.sceneData.forEach(sc => { sc.progress = clamp((elapsed - sc.startTime) / sc.duration, 0, 1); });
+  const zoom = lerp(CFG.CAMERA_ZOOM_START, CFG.CAMERA_ZOOM_END, easeInOutCubic(prog));
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#05070d';
+  ctx.fillRect(0, 0, CFG.W, CFG.H);
+  ctx.translate(CFG.W / 2, CFG.H / 2);
+  ctx.scale(zoom, zoom);
+  ctx.translate(-CFG.W / 2, -CFG.H / 2);
+  const activeIdx = Math.min(Math.floor(prog * CFG.SCENES.length), CFG.SCENES.length - 1);
+  renderScene(state.sceneData[activeIdx], elapsed);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  renderSubtitles(elapsed);
 }
-function updateGenerateBtn() {
-  btnGenerate.disabled = parseScript(scriptInput.value).length === 0;
-}
-scriptInput.addEventListener('input', () => {
-  state.scriptLines = parseScript(scriptInput.value);
-  updateGenerateBtn();
-});
 async function startRecording() {
   state.scriptLines = parseScript(scriptInput.value);
-  if (state.scriptLines.length === 0) return;
+  if (state.scriptLines.length === 0) { log('Please enter script lines'); return; }
   await initAudioContext();
   if (state.audioCtx.state === 'suspended') await state.audioCtx.resume();
   prepareSceneData();
-  await requestWakeLock();
   const totalDur = state.voiceDuration || 30;
-  state.totalFrames = Math.ceil(totalDur * CFG.FPS);
-  state.currentFrame = 0;
   state.recordedChunks = [];
   state.recording = true;
   btnGenerate.disabled = true;
   btnStop.style.display = 'inline-flex';
-  btnStop.disabled = false;
   btnDownload.style.display = 'none';
   previewVideo.style.display = 'none';
   canvas.style.display = 'block';
@@ -464,11 +457,9 @@ async function startRecording() {
     const url = URL.createObjectURL(blob);
     previewVideo.src = url;
     previewVideo.style.display = 'block';
-    previewVideo.muted = false;
     previewVideo.loop = true;
     previewVideo.play();
     btnDownload.style.display = 'inline-flex';
-    btnDownload.disabled = false;
     btnDownload.onclick = () => { const a = document.createElement('a'); a.href = url; a.download = `Ultra_3D_Reel.${ext}`; a.click(); };
     statusDot.className = 'status-dot ready';
     log(`Reel ready (${ext.toUpperCase()})! Click Download.`);
@@ -478,27 +469,27 @@ async function startRecording() {
   playWhoosh(0);
   log(`Recording started (${totalDur.toFixed(1)}s)...`);
   let lastScene = 0;
-  function loop(now) {
+  state.renderTimer = setInterval(() => {
     if (!state.recording) return;
-    const elapsed = (now - state.startTime) / 1000;
+    const elapsed = (performance.now() - state.startTime) / 1000;
+    if (elapsed >= totalDur) {
+      stopRecording();
+      return;
+    }
     const currentScene = Math.min(Math.floor((elapsed / totalDur) * CFG.SCENES.length), CFG.SCENES.length - 1);
     if (currentScene !== lastScene) { lastScene = currentScene; playWhoosh(currentScene); }
-    renderFrame(now);
-    state.animationId = requestAnimationFrame(loop);
-  }
-  state.animationId = requestAnimationFrame(loop);
+    drawFrameAt(elapsed, totalDur);
+  }, 1000 / CFG.FPS);
 }
 function stopRecording() {
   if (!state.recording) return;
   state.recording = false;
-  cancelAnimationFrame(state.animationId);
+  clearInterval(state.renderTimer);
   try { if (state.voiceSource) state.voiceSource.stop(); } catch (e) {}
   try { if (state.musicSource) state.musicSource.stop(); } catch (e) {}
   if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') state.mediaRecorder.stop();
-  if (wakeLockObj) { wakeLockObj.release().catch(() => {}); wakeLockObj = null; }
   btnGenerate.disabled = false;
   btnStop.style.display = 'none';
-  btnStop.disabled = true;
 }
 btnGenerate.addEventListener('click', startRecording);
 btnStop.addEventListener('click', stopRecording);
@@ -516,14 +507,15 @@ btnReset.addEventListener('click', () => {
   subLine1.textContent = '';
   subLine2.textContent = '';
   statusDot.className = 'status-dot ready';
-  updateGenerateBtn();
   log('Studio reset.');
 });
 statusDot.className = 'status-dot ready';
-scriptInput.value = 'अंधेरे में एक आवाज़ गूंजती है\nसमय का चक्र किसी के लिए नहीं रुकता\nपुरानी दीवारें अब टूटने लगी हैं\nपहाड़ की चोटी पर नई सुबह इंतज़ार कर रही है';
+scriptInput.value = 'तुम जिस पिंजरे में कैद हो उसकी दीवारें दिखाई नहीं देतीं\nहर बीतता हुआ सेकंड तुम्हारी असली ज़िंदगी चुरा रहा है\nलेकिन जिस दिन तुमने डर की इन दीवारों को तोड़ दिया\nउस दिन सफलता की सबसे ऊँची चोटी तुम्हारी होगी';
 state.scriptLines = parseScript(scriptInput.value);
-updateGenerateBtn();
+prepareSceneData();
+drawFrameAt(1.0, 30);
 log('Ultra Reel Generator ready.');
 </script>
 </body>
 </html>
+
